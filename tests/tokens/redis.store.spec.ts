@@ -23,15 +23,35 @@ afterEach(async () => {
 });
 
 describe("RedisStore#commission", () => {
-  it("should replace the key's token with a fresh one", async () => {
+  it("should give each session a fresh token and keep the key's other sessions", async () => {
     const username = faker.internet.userName();
-    const tokenOne = await store.commission(username, faker.internet.email(), "10s");
-    const data = faker.internet.email();
-    const tokenTwo = await store.commission(username, data, "10s");
+    const phone = faker.internet.email();
+    const browser = faker.internet.email();
+    const tokenOne = await store.commission(username, phone, "10s");
+    const tokenTwo = await store.commission(username, browser, "10s");
 
     expect(tokenTwo).to.not.equal(tokenOne);
-    expect(await store.peek(tokenOne)).to.be.null;
-    expect(await store.peek(tokenTwo)).to.equal(data);
+    expect(await store.peek(tokenOne)).to.equal(phone);
+    expect(await store.peek(tokenTwo)).to.equal(browser);
+  });
+
+  it("should forget sessions that expired on their own", async () => {
+    const key = faker.internet.userName();
+    const expired = await store.commission(key, faker.internet.email(), "50ms");
+
+    await sleep(100);
+    const live = await store.commission(key, faker.internet.email(), "3s");
+
+    expect(await redis.smembers(`octonet:sessions:${key}`)).to.deep.eq([live]);
+    expect(expired).to.not.eq(live);
+  });
+
+  it("should keep the index as long as the key's longest session", async () => {
+    const key = faker.internet.userName();
+    await store.commission(key, faker.internet.email(), "3s");
+    await store.commission(key, faker.internet.email(), "100ms");
+
+    expect(await redis.pttl(`octonet:sessions:${key}`)).to.be.greaterThan(2000);
   });
 });
 
@@ -105,6 +125,27 @@ describe("RedisStore#reset", () => {
     expect(newTTL).to.lessThanOrEqual(50);
   });
 
+  it("should reset every live session of the key", async () => {
+    const key = faker.internet.userName();
+    const tokens = [await store.commission(key, "old", "3s"), await store.commission(key, "old", "3s")];
+
+    await store.reset(key, "new");
+
+    expect(await Promise.all(tokens.map(t => store.peek(t)))).to.deep.eq(["new", "new"]);
+  });
+
+  it("should not bring back a session that expired on its own", async () => {
+    const key = faker.internet.userName();
+    const expired = await store.commission(key, "old", "50ms");
+    await store.commission(key, "old", "3s");
+
+    await sleep(100);
+    await store.reset(key, "new");
+
+    expect(await store.peek(expired)).to.be.null;
+    expect(await redis.scard(`octonet:sessions:${key}`)).to.eq(1);
+  });
+
   it("should do nothing for a key without a token", async () => {
     await store.reset(faker.internet.userName(), faker.internet.email());
 
@@ -121,6 +162,18 @@ describe("RedisStore#decommission", () => {
 
     expect(value).to.equal(data);
     expect(val).to.be.null;
+  });
+
+  it("should leave the key's other sessions alone", async () => {
+    const key = faker.internet.userName();
+    const ended = await store.commission(key, faker.internet.email(), "3s");
+    const other = await store.commission(key, faker.internet.email(), "3s");
+
+    await store.decommission(ended);
+
+    expect(await store.peek(ended)).to.be.null;
+    expect(await store.peek(other)).to.not.be.null;
+    expect(await redis.smembers(`octonet:sessions:${key}`)).to.deep.eq([other]);
   });
 
   it("should leave nothing behind for the key", async () => {
@@ -142,14 +195,27 @@ describe("RedisStore#revoke", () => {
     expect(await redis.dbsize()).to.equal(0);
   });
 
-  it("should revoke the latest token after a new session", async () => {
+  it("should end every session of the key", async () => {
     const key = faker.internet.userName();
-    await store.commission(key, faker.internet.email(), "3s");
+    const first = await store.commission(key, faker.internet.email(), "3s");
     const latest = await store.commission(key, faker.internet.email(), "3s");
 
     await store.revoke(key);
 
+    expect(await store.peek(first)).to.be.null;
     expect(await store.peek(latest)).to.be.null;
+    expect(await redis.dbsize()).to.equal(0);
+  });
+
+  it("should allow one session per key when called before commission", async () => {
+    const key = faker.internet.userName();
+    const old = await store.commission(key, faker.internet.email(), "3s");
+
+    await store.revoke(key);
+    const current = await store.commission(key, faker.internet.email(), "3s");
+
+    expect(await store.peek(old)).to.be.null;
+    expect(await store.peek(current)).to.not.be.null;
   });
 
   it("should leave other keys' tokens alone", async () => {

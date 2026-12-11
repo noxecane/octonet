@@ -35,7 +35,7 @@ It leaves out generic wrappers and helpers you can write yourself in a few lines
   `nodenext` works too. octonet's typings refer to express's and Bunyan's, so install `@types/express` and
   `@types/bunyan` as well.
 
-- For the parts you use: express (for `receive`), a NATS server with JetStream, Redis 6.2 or newer (for
+- For the parts you use: express (for `receive`), a NATS server with JetStream, Redis 7.0 or newer (for
   sessions), and Loki (optional).
 
 ## Install

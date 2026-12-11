@@ -8,7 +8,7 @@ import { randomBytes } from "crypto";
 export const TRACEPARENT_HEADER = "traceparent";
 
 /**
- * Who made the incoming request: another service (`system`), a user, or both
+ * Who made the incoming request: another service (`service`), a user, or both
  * when a service calls on a user's behalf. Empty when the request carried no
  * credentials.
  */
@@ -34,7 +34,7 @@ export interface Caller {
   /**
    * the calling service's name
    */
-  system?: string;
+  service?: string;
   user?: Octonet.User;
 }
 

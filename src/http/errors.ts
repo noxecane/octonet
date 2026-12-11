@@ -1,7 +1,7 @@
 import { AxiosError, AxiosInstance } from "axios";
 
 /**
- * The request carried a system token that isn't valid: it doesn't decode with the
+ * The request carried a service token that isn't valid: it doesn't decode with the
  * known keys, or its key id doesn't match the service it claims to be.
  */
 export class UnauthorizedError extends Error {

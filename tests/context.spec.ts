@@ -40,27 +40,27 @@ describe("context", () => {
   });
 
   it("should carry the context across awaits", async () => {
-    const ctx = await withContext({ traceparent: incoming, caller: { system: "a" } }, async () => {
+    const ctx = await withContext({ traceparent: incoming, caller: { service: "a" } }, async () => {
       await new Promise(resolve => setTimeout(resolve, 5));
       return currentContext();
     });
 
-    expect(ctx).to.deep.eq({ traceId, caller: { system: "a" }, fields: {} });
+    expect(ctx).to.deep.eq({ traceId, caller: { service: "a" }, fields: {} });
   });
 
   it("should inherit the enclosing trace, caller and fields", () => {
-    const outer = { traceparent: incoming, caller: { system: "a" }, fields: { job: "outer", channel: "c1" } };
+    const outer = { traceparent: incoming, caller: { service: "a" }, fields: { job: "outer", channel: "c1" } };
     const inner = withContext(outer, () => withContext({ fields: { job: "inner" } }, () => currentContext()));
 
-    expect(inner).to.deep.eq({ traceId, caller: { system: "a" }, fields: { job: "inner", channel: "c1" } });
+    expect(inner).to.deep.eq({ traceId, caller: { service: "a" }, fields: { job: "inner", channel: "c1" } });
   });
 
   it("should replace the enclosing caller with one it's given", () => {
-    const inner = withContext({ caller: { system: "a" } }, () =>
-      withContext({ caller: { system: "b" } }, () => currentContext()!.caller)
+    const inner = withContext({ caller: { service: "a" } }, () =>
+      withContext({ caller: { service: "b" } }, () => currentContext()!.caller)
     );
 
-    expect(inner).to.deep.eq({ system: "b" });
+    expect(inner).to.deep.eq({ service: "b" });
   });
 
   it("should prefer its own valid traceparent over the enclosing trace", () => {

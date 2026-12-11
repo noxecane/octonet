@@ -9,7 +9,7 @@ It carries three things:
 | Part     | What it is                                      | Who reads it                                                                                                         |
 | -------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | trace    | where this work sits in a trace across services | [agents](HTTP.md#call-another-service) and [`publish`](NATS.md#publish-an-event) continue it; loggers add `trace_id` |
-| `caller` | who the work is for: `{ system?, user? }`       | agents send its user in their token; loggers add `caller_system`, never the user                                     |
+| `caller` | who the work is for: `{ service?, user? }`      | agents send its user in their token; loggers add `caller_service`, never the user                                    |
 | `fields` | what to log about where the work came from      | only loggers, which add them to every line                                                                           |
 
 [`receive`](HTTP.md#know-who-is-calling-you) starts one for each request, and
@@ -39,7 +39,7 @@ cron.schedule("0 2 * * *", () =>
 | `caller`      | who the work is for                                                                                              |
 | `fields`      | string labels for every log line, e.g. `{ job: "nightly-sync" }`                                                 |
 
-`trace_id` and `caller_system` come from the trace and caller: a field can't replace them.
+`trace_id` and `caller_service` come from the trace and caller: a field can't replace them.
 
 ## Act for a user from your own entry point
 
@@ -92,7 +92,7 @@ labels:
 ```ts
 // inside a request from the "web" service
 withContext({ fields: { step: "reply" } }, () => {
-  logger.log("calling the engine"); // trace_id of the request, caller_system: "web", step: "reply"
+  logger.log("calling the engine"); // trace_id of the request, caller_service: "web", step: "reply"
 });
 ```
 

@@ -169,7 +169,7 @@ export class Logger {
     if (!ctx) return this.logger;
 
     const fields: Record<string, string> = { ...ctx.fields, trace_id: ctx.traceId };
-    if (ctx.caller.system) fields.caller_system = ctx.caller.system;
+    if (ctx.caller.service) fields.caller_service = ctx.caller.service;
 
     return this.logger.child(fields, true);
   }

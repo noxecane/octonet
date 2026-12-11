@@ -1,6 +1,6 @@
 # Sessions
 
-A session token is a random string your app hands a user at sign-in. Unlike a [system token](JWT.md), it
+A session token is a random string your app hands a user at sign-in. Unlike a [service token](JWT.md), it
 holds nothing itself: it points at data kept in a store, so it can be changed or ended at any time.
 
 `TokenStore` is the contract and `RedisStore` is the implementation on Redis.
@@ -47,7 +47,7 @@ const token = await sessions.commission(user.id, { id: user.id, role: user.role 
 the session's lifetime.
 
 The natural place to call it is `receive`'s `user` resolver (see [HTTP](HTTP.md)), which gets every
-`Authorization` header that isn't a system token:
+`Authorization` header that isn't a service token:
 
 ```ts
 app.use(

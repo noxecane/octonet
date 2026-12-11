@@ -1,6 +1,6 @@
-# System tokens (JWT)
+# Service tokens (JWT)
 
-A system token is how one service proves to another who it is. Every service must make and read them the
+A service token is how one service proves to another who it is. Every service must make and read them the
 same way, so octonet keeps the format in one place: `jwt.encode` and `jwt.decode`.
 
 You rarely call them yourself. `createAgent` makes a token for every call and `receive` reads it (see

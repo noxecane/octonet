@@ -5,7 +5,7 @@
 
 octonet is a small library of what Node services need to work together. It keeps two kinds of thing:
 
-- **Contracts**, which must be identical in every service: the system-token format, trace propagation (W3C
+- **Contracts**, which must be identical in every service: the service-token format, trace propagation (W3C
   `traceparent`), the log format and its redaction, and NATS naming and delivery rules.
 - **Abstractions worth sharing**, because they're hard to get right: shipping logs to Loki in batches
   without ever breaking the app, NATS consumer delivery and retries, and revocable session tokens.
@@ -158,6 +158,6 @@ Each guide is organised by what you want to do.
   Loki.
 - [Context](docs/Context.md): give cron jobs, scripts and your own entry points the trace, caller and log
   labels that requests and messages get, and carry a trace across boundaries octonet doesn't own.
-- [System tokens (JWT)](docs/JWT.md): the token format services prove themselves with, one key per
+- [Service tokens (JWT)](docs/JWT.md): the token format services prove themselves with, one key per
   service.
 - [Sessions](docs/Sessions.md): revocable user sessions on Redis.

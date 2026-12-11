@@ -5,7 +5,7 @@ Two pieces, one on each side of a call:
 - `receive` is express middleware for your service's edge. It finds out who is calling and which trace the
   request belongs to.
 - `createAgent` gives an [axios](https://axios-http.com/docs/intro) instance for calling other services.
-  Every call carries the trace and a [system token](JWT.md) naming your service and the user it acts for.
+  Every call carries the trace and a [service token](JWT.md) naming your service and the user it acts for.
 
 Nothing is passed along by hand. While `receive` handles a request, agents, `publish` and loggers called
 from it see its trace and caller, including across `await`s. See [Context](Context.md).
@@ -28,7 +28,7 @@ declare global {
 
 ## Know who is calling you
 
-Put `receive` before your routes. It sets `req.caller`, a `Caller`: `{ system?, user? }`.
+Put `receive` before your routes. It sets `req.caller`, a `Caller`: `{ service?, user? }`.
 
 ```ts
 import express from "express";
@@ -37,24 +37,24 @@ import { receive } from "@noxecane/octonet";
 const app = express();
 app.use(
   receive({
-    scheme: "Octonet", // system tokens come as `Authorization: Octonet <token>`
+    scheme: "Octonet", // service tokens come as `Authorization: Octonet <token>`
     keys: { billing: billingKey, emails: emailsKey }, // each calling service's key, by its name
     user: req => findUser(req) // optional: any other Authorization, e.g. a Bearer session
   })
 );
 
 app.get("/wallets/:id", (req, res) => {
-  req.caller; // { system: "billing", user: { id: "u1", ... } }
+  req.caller; // { service: "billing", user: { id: "u1", ... } }
 });
 ```
 
 How `receive` fills `req.caller` from the `Authorization` header:
 
-| `Authorization`                         | `req.caller`                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| `<scheme> <token>` (scheme in any case) | `system`: the token's `service`; `user`: the user the calling service acts for |
-| anything else                           | `user`: what your `user` resolver returns, if it returns one                   |
-| none                                    | `{}`                                                                           |
+| `Authorization`                         | `req.caller`                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| `<scheme> <token>` (scheme in any case) | `service`: the token's `service`; `user`: the user the calling service acts for |
+| anything else                           | `user`: what your `user` resolver returns, if it returns one                    |
+| none                                    | `{}`                                                                            |
 
 `keys` is anything [`jwt.decode`](JWT.md) takes: one key, a map by `kid`, or a lookup. With a map, the
 calling agent must send a `kid`, and it must equal the `service` it claims.
@@ -66,7 +66,7 @@ itself.
 
 ## Reject callers you don't trust
 
-A system token that doesn't decode with your keys, names no service, or whose `kid` differs from its
+A service token that doesn't decode with your keys, names no service, or whose `kid` differs from its
 `service` goes to your error handler as `UnauthorizedError`. If your `user` resolver throws, its error goes
 there too.
 
@@ -85,12 +85,12 @@ To let only services into a route, check the caller yourself:
 
 ```ts
 app.post("/internal/refunds", (req, res, next) => {
-  if (!req.caller.system) return res.status(403).end();
+  if (!req.caller.service) return res.status(403).end();
   // ...
 });
 ```
 
-The `user` in a system token is whatever the calling service sent. `receive` trusts it because it trusts
+The `user` in a service token is whatever the calling service sent. `receive` trusts it because it trusts
 the service.
 
 ## Call another service
@@ -183,7 +183,7 @@ The trace follows the [W3C Trace Context](https://www.w3.org/TR/trace-context/) 
 (`00-<trace-id>-<span-id>-<flags>`). `receive` keeps a valid incoming one, or starts a new trace when it's
 missing or malformed. Agent calls and `publish` continue it with a new span.
 
-Every line a `Logger` writes while handling the request gets `trace_id`, plus `caller_system` when a service
+Every line a `Logger` writes while handling the request gets `trace_id`, plus `caller_service` when a service
 called. The user is never added. See [Logging](Logging.md#follow-one-request-or-message-through-the-logs).
 
 To let browsers send it across origins, allow the `traceparent` header:

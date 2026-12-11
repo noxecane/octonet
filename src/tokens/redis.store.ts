@@ -10,19 +10,10 @@ interface Session<T> {
   value: T;
 }
 
-// run `command` on KEYS[1] only while it still points at ARGV[1], so a newer
-// session for the same key is never touched
-const ifIndexIs = (command: string) => `
-  if redis.call("get", KEYS[1]) == ARGV[1] then
-    return redis.call("${command}", KEYS[1], unpack(ARGV, 2))
-  end
-  return 0
-`;
-
 /**
- * Sessions on redis: one random token per key, so a new session for a key
- * replaces the old one. An index from key to token lets `reset` and `revoke`
- * work with only the key. Needs Redis 6.2 or newer.
+ * Sessions on redis: a random token per session, and any number of live
+ * sessions per key. An index from each key to its live tokens lets `reset` and
+ * `revoke` work with only the key. Needs Redis 7.0 or newer.
  */
 export class RedisStore implements TokenStore {
   constructor(private redis: Redis) {}
@@ -32,15 +23,17 @@ export class RedisStore implements TokenStore {
     const ttl = ms(time);
 
     // one transaction, so a session is never live without its index entry
-    const [, [, previous]] = await this.redis
+    await this.redis
       .multi()
       .set(token, JSON.stringify({ key, value: val }), "PX", ttl)
-      .set(indexKey(key), token, "PX", ttl, "GET")
+      .sadd(indexKey(key), token)
+      // the index lives as long as the key's longest session: NX gives a new
+      // index its expiry, GT only ever pushes it later
+      .pexpire(indexKey(key), ttl, "NX")
+      .pexpire(indexKey(key), ttl, "GT")
       .exec();
 
-    if (previous) {
-      await this.redis.del(previous as string);
-    }
+    await this.prune(key);
 
     return token;
   }
@@ -57,17 +50,30 @@ export class RedisStore implements TokenStore {
     }
 
     const ttl = ms(time);
-    await this.redis.pexpire(token, ttl);
-    await this.redis.eval(ifIndexIs("pexpire"), 1, indexKey(session.key), token, ttl);
+    await this.redis
+      .multi()
+      .pexpire(token, ttl)
+      .pexpire(indexKey(session.key), ttl, "NX")
+      .pexpire(indexKey(session.key), ttl, "GT")
+      .exec();
 
     return session.value;
   }
 
   async reset<T = any>(key: string, newVal: T): Promise<void> {
-    const token = await this.redis.get(indexKey(key));
-    if (!token) return;
+    const tokens = await this.redis.smembers(indexKey(key));
+    if (tokens.length === 0) return;
 
-    await this.redis.set(token, JSON.stringify({ key, value: newVal }), "KEEPTTL", "XX");
+    // XX: a session that expired on its own stays gone, and leaves the index
+    const value = JSON.stringify({ key, value: newVal });
+    const pipeline = this.redis.pipeline();
+    tokens.forEach(token => pipeline.set(token, value, "KEEPTTL", "XX"));
+    const results = await pipeline.exec();
+
+    const expired = tokens.filter((_, i) => results![i][1] === null);
+    if (expired.length > 0) {
+      await this.redis.srem(indexKey(key), ...expired);
+    }
   }
 
   async decommission<T = any>(token: string): AsyncNullable<T> {
@@ -76,18 +82,35 @@ export class RedisStore implements TokenStore {
       return null;
     }
 
-    await this.redis.del(token);
-    await this.redis.eval(ifIndexIs("del"), 1, indexKey(session.key), token);
+    await this.redis.multi().del(token).srem(indexKey(session.key), token).exec();
 
     return session.value;
   }
 
   async revoke(key: string): Promise<void> {
-    const token = await this.redis.get(indexKey(key));
-    if (!token) return;
+    const tokens = await this.redis.smembers(indexKey(key));
+    if (tokens.length === 0) return;
 
-    await this.redis.del(token);
-    await this.redis.eval(ifIndexIs("del"), 1, indexKey(key), token);
+    // only the tokens read, so a session started meanwhile stays in the index
+    await this.redis
+      .multi()
+      .del(...tokens)
+      .srem(indexKey(key), ...tokens)
+      .exec();
+  }
+
+  // drop the key's tokens that expired on their own
+  private async prune(key: string) {
+    const tokens = await this.redis.smembers(indexKey(key));
+
+    const pipeline = this.redis.pipeline();
+    tokens.forEach(token => pipeline.exists(token));
+    const results = await pipeline.exec();
+
+    const expired = tokens.filter((_, i) => results![i][1] === 0);
+    if (expired.length > 0) {
+      await this.redis.srem(indexKey(key), ...expired);
+    }
   }
 
   private async load<T>(token: string): Promise<Session<T> | null> {
@@ -97,5 +120,5 @@ export class RedisStore implements TokenStore {
 }
 
 function indexKey(key: string) {
-  return `octonet:session:${key}`;
+  return `octonet:sessions:${key}`;
 }

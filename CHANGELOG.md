@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+### Changed
+
+- **Breaking: a key can have many live sessions.** `RedisStore.commission` no longer ends the key's other
+  sessions, so signing in on a phone doesn't sign the user out of a browser. `reset(key)` updates every live
+  session of the key, and `revoke(key)` ends all of them ("sign out everywhere"). `peek`, `extend` and
+  `decommission` work on one token as before. See [docs/Sessions.md](docs/Sessions.md).
+- **Breaking: sessions need Redis 7.0 or newer** (was 6.2), for `PEXPIRE`'s `NX` and `GT` options.
+
+### Migrating from 0.5
+
+- **To keep one session per key,** call `revoke(key)` before `commission`.
+- **The index moves** from `octonet:session:<key>` (one token) to `octonet:sessions:<key>` (a set of
+  tokens). Sessions started before the upgrade keep working with `peek`, `extend` and `decommission`, and
+  the old index entries expire on their own. Until those sessions expire, `reset` and `revoke` don't reach
+  them. To end them at once, sign everyone out when you upgrade: delete each old `octonet:session:<key>` and
+  the token it holds.
+
 ## 0.5.0
 
 ### Added

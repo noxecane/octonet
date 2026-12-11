@@ -15,22 +15,30 @@ const sessions = new RedisStore(new Redis(process.env.REDIS_URL));
 **What `RedisStore` guarantees**
 
 - Every session gets a fresh token: 32 random bytes, as 64 hex characters.
-- Each key (e.g. a user id) has at most one live session. Starting a new one ends the old one.
-- You can change or end a key's session knowing only the key.
+- A key (e.g. a user id) can have any number of live sessions, e.g. one per device. Signing in on a phone
+  doesn't sign the user out of a browser.
+- You can change or end all of a key's sessions knowing only the key.
 - Values are stored as JSON, so dates come back as strings.
 - Lifetimes are [`ms`](https://github.com/vercel/ms) strings, e.g. `"30m"`, `"7d"`, `"500ms"`.
 
-**What it needs:** Redis 6.2 or newer. Besides each token, it keeps an index entry per key under
-`octonet:session:<key>`.
+**What it needs:** Redis 7.0 or newer. Besides each token, it keeps a set of each key's live tokens under
+`octonet:sessions:<key>`. Tokens that expired on their own leave the set the next time the key is used.
 
 ## Sign a user in
 
-`commission(key, value, lifetime)` starts a session and returns its token. Any earlier session for the same
-key stops working.
+`commission(key, value, lifetime)` starts a session and returns its token. The key's other sessions keep
+working.
 
 ```ts
 const token = await sessions.commission(user.id, { id: user.id, role: user.role }, "7d");
 res.json({ token });
+```
+
+To allow only one session per key, end the others first:
+
+```ts
+await sessions.revoke(user.id);
+const token = await sessions.commission(user.id, { id: user.id, role: user.role }, "7d");
 ```
 
 ## Recognise the user on each request
@@ -65,8 +73,9 @@ await sessions.extend(token, "7d");
 
 ## Change what a session holds
 
-`reset(key, value)` replaces the value of the key's live session, e.g. after the user's role changes. The
-session keeps its token and the time it has left. It does nothing if the key has no live session.
+`reset(key, value)` replaces the value of every live session of the key, e.g. after the user's role
+changes. Each session keeps its token and the time it has left. It does nothing if the key has no live
+session.
 
 ```ts
 await sessions.reset(user.id, { id: user.id, role: "admin" });
@@ -74,7 +83,8 @@ await sessions.reset(user.id, { id: user.id, role: "admin" });
 
 ## Sign out
 
-`decommission(token)` ends the session and returns its value, or `null` if there was none.
+`decommission(token)` ends that one session and returns its value, or `null` if there was none. The key's
+other sessions keep working.
 
 ```ts
 await sessions.decommission(token);
@@ -82,8 +92,8 @@ await sessions.decommission(token);
 
 ## Sign a user out everywhere
 
-`revoke(key)` ends the key's live session without knowing its token, e.g. after a password change. Other
-keys' sessions are untouched.
+`revoke(key)` ends every live session of the key without knowing their tokens, e.g. after a password
+change. Other keys' sessions are untouched.
 
 ```ts
 await sessions.revoke(user.id);

@@ -2,13 +2,13 @@ export type AsyncNullable<T> = Promise<T | null>;
 
 /**
  * Contract of stores used to manage session tokens. What's most important of
- * said tokens(vs JWT for instance) is the ability to revoke said token. Each key
- * has at most one live token.
+ * said tokens(vs JWT for instance) is the ability to revoke said token. A key can
+ * have any number of live tokens, e.g. one per device.
  */
 export interface TokenStore {
   /**
-   * Create a random token that expires after the given timeout. It replaces any
-   * live token for the same key.
+   * Create a random token that expires after the given timeout. The key's other
+   * live tokens keep working; call `revoke` first to allow only one.
    * @param key key to enabled reset and revoke
    * @param val value the token will refer to
    * @param time timeout before expiry
@@ -28,7 +28,7 @@ export interface TokenStore {
    */
   extend<T = any>(token: string, time: string): AsyncNullable<T>;
   /**
-   * Change the contents of the key's token without changing it's TTL
+   * Change the contents of every live token of the key without changing their TTLs
    * @param key key the token was created for
    * @param newVal value to replace token content
    */
@@ -40,7 +40,7 @@ export interface TokenStore {
    */
   decommission<T = any>(token: string): AsyncNullable<T>;
   /**
-   * Render the token created for the given key useless.
+   * Render every token created for the given key useless ("sign out everywhere").
    * @param key key the token was created for
    */
   revoke(key: string): Promise<void>;

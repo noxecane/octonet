@@ -74,7 +74,7 @@ function edge(config: ReceiveConfig, handle?: (req: Request, res: Response) => P
   return listen(app);
 }
 
-// a plain client, standing in for a browser or another system
+// a plain client, standing in for a browser or another service
 const client = axios.create({ validateStatus: () => true });
 
 function traceId(traceparent: string) {
@@ -126,22 +126,22 @@ describe("receive: trace", () => {
 });
 
 describe("receive: caller", () => {
-  const systemToken = async (key: Uint8Array, claims: object, kid?: string) =>
+  const serviceToken = async (key: Uint8Array, claims: object, kid?: string) =>
     `${scheme} ${await jwt.encode(key, "10s", claims, { kid })}`;
 
-  it("should take the system and its user from a valid system token", async () => {
-    const authorization = await systemToken(keyA, { service: "a", user: ada }, "a");
+  it("should take the service and its user from a valid service token", async () => {
+    const authorization = await serviceToken(keyA, { service: "a", user: ada }, "a");
     const { data } = await client.get(serviceB, { headers: { authorization } });
 
-    expect(data.caller).to.deep.eq({ system: "a", user: ada });
+    expect(data.caller).to.deep.eq({ service: "a", user: ada });
   });
 
   it("should pass UnauthorizedError to the error handler for a bad token, a kid/service mismatch or an unknown kid", async () => {
     const stranger = new TextEncoder().encode(randomString(32));
     const tokens = [
       `${scheme} not-a-token`,
-      await systemToken(keyA, { service: "b" }, "a"),
-      await systemToken(stranger, { service: "c" }, "c")
+      await serviceToken(keyA, { service: "b" }, "a"),
+      await serviceToken(stranger, { service: "c" }, "c")
     ];
 
     for (const authorization of tokens) {
@@ -167,7 +167,7 @@ describe("createAgent", () => {
     const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
     const { data } = await client.get(serviceA, { headers: { authorization: "Bearer ada-session", traceparent } });
 
-    expect(data.b.caller).to.deep.eq({ system: "a", user: ada });
+    expect(data.b.caller).to.deep.eq({ service: "a", user: ada });
     expect(traceId(data.b.traceparent)).to.eq("0af7651916cd43dd8448eb211c80319c");
   });
 
@@ -252,7 +252,7 @@ describe("createAgent: logging", () => {
     expect(responseLog.axios_res.body.body).to.deep.eq({ name: "ada", hidden: "[REDACTED]" });
   });
 
-  it("should log a fingerprint of the system token, not the token", async () => {
+  it("should log a fingerprint of the service token, not the token", async () => {
     const { data } = await agent.get<TestRequest>(echo);
     const [, token] = data.headers.authorization.split(" ");
 
@@ -284,7 +284,7 @@ describe("createAgent: logging", () => {
 });
 
 describe("Logger: request context", () => {
-  it("should tag records written while handling a request with the trace and calling system, not the user", async () => {
+  it("should tag records written while handling a request with the trace and calling service, not the user", async () => {
     const ringbuffer = new Bunyan.RingBuffer({ limit: 5 });
     const logger = new Logger({ name: "http_tests", buffer: ringbuffer, serializers: defaultSerializers() });
     const url = await edge({ scheme, keys: { a: keyA } }, async (_req, res) => {
@@ -298,7 +298,7 @@ describe("Logger: request context", () => {
 
     const [record] = ringbuffer.records;
     expect(record.trace_id).to.eq("4bf92f3577b34da6a3ce929d0e0e4736");
-    expect(record.caller_system).to.eq("a");
+    expect(record.caller_service).to.eq("a");
     expect(JSON.stringify(record)).to.not.contain(ada.email);
   });
 });

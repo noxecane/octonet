@@ -17,7 +17,7 @@ declare global {
 
 export interface ReceiveConfig {
   /**
-   * scheme of system tokens, as in `Authorization: <scheme> <token>`
+   * scheme of service tokens, as in `Authorization: <scheme> <token>`
    */
   scheme: string;
   /**
@@ -33,7 +33,7 @@ export interface ReceiveConfig {
 /**
  * Middleware for an app's edge. It sets `req.caller` from the `Authorization`
  * header, and runs the rest of the request inside its trace (from `traceparent`,
- * or a new one) and caller, so agents and loggers pick them up. A bad system
+ * or a new one) and caller, so agents and loggers pick them up. A bad service
  * token goes to the error handler as `UnauthorizedError`; no credentials leaves
  * the caller empty.
  * @param config how to recognise callers
@@ -61,30 +61,30 @@ async function identify(config: ReceiveConfig, req: Request): Promise<Caller> {
 
   const [scheme, token] = authorization.split(" ", 2);
   if (scheme.toLowerCase() === config.scheme.toLowerCase()) {
-    return systemCaller(config.keys, token);
+    return serviceCaller(config.keys, token);
   }
 
   const user = await config.user?.(req);
   return user === undefined ? {} : { user };
 }
 
-async function systemCaller(keys: DecodeKeys, token: string): Promise<Caller> {
+async function serviceCaller(keys: DecodeKeys, token: string): Promise<Caller> {
   // the user is whatever the calling service sent; it's trusted along with the token
   let decoded: Decoded<{ service?: unknown; user?: Octonet.User }>;
   try {
     decoded = await decode(keys, token);
   } catch {
-    throw new UnauthorizedError("invalid system token");
+    throw new UnauthorizedError("invalid service token");
   }
 
   const { claims, kid } = decoded;
   if (typeof claims?.service !== "string") {
-    throw new UnauthorizedError("system token names no service");
+    throw new UnauthorizedError("service token names no service");
   }
 
   if (kid !== undefined && claims.service !== kid) {
-    throw new UnauthorizedError(`system token for "${claims.service}" is signed with the key of "${kid}"`);
+    throw new UnauthorizedError(`service token for "${claims.service}" is signed with the key of "${kid}"`);
   }
 
-  return claims.user === undefined ? { system: claims.service } : { system: claims.service, user: claims.user };
+  return claims.user === undefined ? { service: claims.service } : { service: claims.service, user: claims.user };
 }

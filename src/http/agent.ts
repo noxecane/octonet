@@ -8,7 +8,7 @@ import { encode } from "../jwt";
 import { Logger } from "../logging/logger";
 
 /**
- * Key for the system tokens the agent sends.
+ * Key for the service tokens the agent sends.
  */
 export interface AgentAuthConfig {
   /**
@@ -55,7 +55,7 @@ export interface Identity {
 
 /**
  * An axios instance for calling other services. Every call carries the trace
- * and a system token.
+ * and a service token.
  */
 export type HttpAgent = AxiosInstance & {
   /**
@@ -67,7 +67,7 @@ export type HttpAgent = AxiosInstance & {
 
 /**
  * Create an agent for calling other services. Every call continues the trace of
- * the request being handled (or starts one), and sends a system token naming
+ * the request being handled (or starts one), and sends a service token naming
  * this service and the user it acts for: the one given to `for`, else the
  * caller's user. Failures come out as `APIError`, `TimeoutError` or `HttpError`.
  * @param config the agent's configuration

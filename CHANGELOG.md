@@ -9,8 +9,16 @@
   session of the key, and `revoke(key)` ends all of them ("sign out everywhere"). `peek`, `extend` and
   `decommission` work on one token as before. See [docs/Sessions.md](docs/Sessions.md).
 - **Breaking: sessions need Redis 7.0 or newer** (was 6.2), for `PEXPIRE`'s `NX` and `GT` options.
+- **Breaking: the calling service is `service` everywhere.** It was `service` when sent (`createAgent`, the
+  token's claim) but `system` when received. `Caller.system` is now `Caller.service` (`req.caller.service`,
+  `currentContext().caller.service`), and the log field `caller_system` is now `caller_service`. The docs
+  and error messages say "service token" instead of "system token". Tokens are unchanged.
 
 ### Migrating from 0.5
+
+- **Rename** `caller.system` to `caller.service`, in code and in any `withContext({ caller })`. In Loki
+  queries and dashboards, rename `caller_system` to `caller_service`. Services can upgrade one at a time:
+  the token format didn't change.
 
 - **To keep one session per key,** call `revoke(key)` before `commission`.
 - **The index moves** from `octonet:session:<key>` (one token) to `octonet:sessions:<key>` (a set of

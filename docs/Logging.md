@@ -5,7 +5,7 @@ service shares:
 
 - the same field names for requests, responses, outgoing calls and errors;
 - the same redaction: chosen paths become `[REDACTED]`, credentials become fingerprints;
-- the same [context](Context.md) fields (`trace_id`, `caller_system`, and labels such as `consumer` and
+- the same [context](Context.md) fields (`trace_id`, `caller_service`, and labels such as `consumer` and
   `subject`), added for you;
 - optionally, the same lines shipped to Grafana Loki.
 
@@ -88,7 +88,7 @@ level with both. You can call `axiosRequest`, `axiosResponse` and `axiosError` o
 Every line written inside a [context](Context.md) gets:
 
 - `trace_id`: the trace's id, the same in every service the request or message reaches;
-- `caller_system`: the calling service, when there is one;
+- `caller_service`: the calling service, when there is one;
 - the context's fields: `consumer` and `subject` for a NATS message, or your own from `withContext`.
 
 [`receive`](HTTP.md#know-who-is-calling-you) starts a context for each request and
